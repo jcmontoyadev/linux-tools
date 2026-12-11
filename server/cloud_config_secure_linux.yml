@@ -35,6 +35,8 @@ write_files:
       port = 2228
       backend = systemd
       banaction = ufw
+      journalmatch = _SYSTEMD_UNIT=ssh.service + _COMM=sshd
+      mode = aggressive
       maxretry = 5
       findtime = 10m
       # PRUEBA: ban corto mientras probamos. (Volver a 1h al terminar)
