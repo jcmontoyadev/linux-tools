@@ -1,0 +1,61 @@
+#cloud-config
+# Plantilla de seguridad para un VPS nuevo (Ubuntu o Debian)
+# Antes de usarla: cambia la clave pública de abajo por la tuya.
+
+users:
+  - name: myuser
+    groups: sudo
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    lock_passwd: true
+    ssh_authorized_keys:
+      - ssh-ed25519_your_key_here
+
+package_update: true
+package_upgrade: true
+packages:
+  - openssh-server
+  - ufw
+  - fail2ban
+  - python3-systemd
+
+write_files:
+  - path: /etc/ssh/sshd_config.d/00-hardening.conf
+    content: |
+      Port 2228
+      PermitRootLogin no
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PubkeyAuthentication yes
+      MaxAuthTries 3
+  - path: /etc/fail2ban/jail.d/sshd.local
+    content: |
+      [sshd]
+      enabled = true
+      port = 2228
+      backend = systemd
+      banaction = ufw
+      maxretry = 5
+      findtime = 10m
+      # PRUEBA: ban corto mientras probamos. (Volver a 1h al terminar)
+      bantime = 1m
+
+runcmd:
+  # 1. SSH primero
+  - systemctl enable ssh
+  # Ubuntu+ arranca SSH por socket: sin esto, el puerto nuevo puede no aplicarse
+  - systemctl daemon-reload
+  - systemctl is-enabled --quiet ssh.socket && systemctl restart ssh.socket || true
+  - systemctl restart ssh
+  # 2. Firewall después, con SSH ya escuchando en 2228
+  - ufw default deny incoming
+  - ufw default allow outgoing
+  - ufw allow 2228/tcp
+  - ufw allow 80/tcp
+  - ufw allow 443/tcp
+  - ufw allow 8069/tcp
+  - ufw allow 8072/tcp
+  - ufw --force enable
+  # 3. fail2ban
+  - systemctl enable fail2ban
+  - systemctl restart fail2ban
